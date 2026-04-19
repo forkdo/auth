@@ -37,21 +37,16 @@ module.exports = class {
 
   async getUserInfo() {
     let { code, redirect, state } = this.ctx.params;
-    let type = '';
 
     if (!code) return this.redirect();
-    console.log(redirect, state)
 
     if (state) {
         const parsed = qs.parse(state);
         redirect = parsed.redirect || redirect;
         state = parsed.state || '';
-        type = parsed.type || '';
     }
-    console.log(1, redirect, state, type)
 
     if(redirect) {
-      console.log(redirect, code, state)
       return this.ctx.redirect(redirect + (redirect.includes('?') ? '&' : '?') + qs.stringify({ code, state }));
     }
 
