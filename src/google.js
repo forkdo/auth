@@ -1,6 +1,5 @@
 const Base = require('./base');
 const qs = require('querystring');
-const request = require('request-promise-native');
 
 const OAUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const ACCESS_TOKEN_URL = 'https://oauth2.googleapis.com/token';
@@ -31,23 +30,21 @@ module.exports = class extends Base {
       redirect_uri: this.getCompleteUrl('/google')
     };
 
-    return request.post({
-      url: ACCESS_TOKEN_URL,
-      headers: {'Accept': 'application/json'},
-      form: params,
-      json: true
+    const res = await fetch(ACCESS_TOKEN_URL, {
+      method: 'POST',
+      headers: {'Accept': 'application/json', 'Content-Type': 'application/x-www-form-urlencoded'},
+      body: new URLSearchParams(params)
     });
+    return res.json();
   }
 
   async getUserInfoByToken({access_token}) {
-    const user = await request({
-      url: USER_INFO_URL,
+    const user = await fetch(USER_INFO_URL, {
       method: 'GET',
       headers: {
         Authorization: `Bearer ${access_token}`
-      },
-      json: true
-    });
+      }
+    }).then(r => r.json());
     
     return {
       id: user.id,
@@ -56,6 +53,23 @@ module.exports = class extends Base {
       url: '',
       avatar: user.picture,
     }
+  }
+
+  async getUserInfo() {
+    const {code, state: _state} = this.ctx.params;
+    const {redirect, state} = qs.parse(_state);
+    if(!code) {
+      return this.redirect();
+    }
+
+    if(redirect && this.ctx.headers['user-agent'] !== '@waline') {
+      return this.ctx.redirect(redirect + (redirect.includes('?') ? '&' : '?') + qs.stringify({ code, state }));
+    }
+
+    this.ctx.type = 'json';
+    const accessTokenInfo = await this.getAccessToken(code);
+    const userInfo = await this.getUserInfoByToken(accessTokenInfo);
+    return this.ctx.body = userInfo;
   }
 
   async redirect() {
@@ -75,22 +89,5 @@ module.exports = class extends Base {
       state: qs.stringify({redirect, state}),
     });
     return this.ctx.redirect(url);
-  }
-
-  async getUserInfo() {
-    const {code, state: _state} = this.ctx.params;
-    const {redirect, state} = qs.parse(_state);
-    if(!code) {
-      return this.redirect();
-    }
-
-    if(redirect && this.ctx.headers['user-agent'] !== '@waline') {
-      return this.ctx.redirect(redirect + (redirect.includes('?') ? '&' : '?') + qs.stringify({ code, state }));
-    }
-
-    this.ctx.type = 'json';
-    const accessTokenInfo = await this.getAccessToken(code);
-    const userInfo = await this.getUserInfoByToken(accessTokenInfo);
-    return this.ctx.body = userInfo;
-  }
+  }  
 };

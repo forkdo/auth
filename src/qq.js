@@ -1,6 +1,5 @@
 const Base = require('./base');
 const qs = require('querystring');
-const request = require('request-promise-native');
 
 const OAUTH_URL = 'https://graph.qq.com/oauth2.0/authorize';
 const ACCESS_TOKEN_URL = 'https://graph.qq.com/oauth2.0/token';
@@ -12,13 +11,13 @@ module.exports = class extends Base {
   static check() {
     return QQ_ID && QQ_SECRET;
   }
-  
+
   static info() {
     return {
       origin: new URL(OAUTH_URL).hostname
     };
   }
-  
+
   redirect() {
     const {redirect, state} = this.ctx.params;
     const redirectUrl = this.getCompleteUrl('/qq') + '?' + qs.stringify({redirect, state});
@@ -44,26 +43,27 @@ module.exports = class extends Base {
       fmt: 'json'
     };
 
-    return request.post({
-      url: ACCESS_TOKEN_URL,
-      form: params,
-      json: true
+    const res = await fetch(ACCESS_TOKEN_URL, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+      body: new URLSearchParams(params)
     });
+    return res.json();
   }
 
   async getUserInfoByToken({access_token}) {
-    const tokenInfo = await request.get(TOKEN_INFO_URL + '?' + qs.stringify({
+    const tokenInfo = await fetch(TOKEN_INFO_URL + '?' + qs.stringify({
       access_token,
       unionid: 1,
       fmt: 'json'
-    }), {json: true});
+    })).then(r => r.json());
 
-    const userInfo = await request.get(USER_INFO_URL + '?' + qs.stringify({
-      access_token, 
+    const userInfo = await fetch(USER_INFO_URL + '?' + qs.stringify({
+      access_token,
       openid: tokenInfo.openid,
       oauth_consumer_key: tokenInfo.client_id,
       format: 'json',
-    }), {json: true});
+    })).then(r => r.json());
 
     return {
       id: tokenInfo.unionid,

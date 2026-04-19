@@ -16,13 +16,42 @@ module.exports = class {
     return baseUrl + url;
   }
 
-  async getUserInfo() {
-    const {code, redirect, state} = this.ctx.params;
-    if(!code) {
-      return this.redirect();
+  encodeUrlParams(urlStr) {
+    try {
+      const myUrl = new URL(urlStr);
+      
+      // 1. 使用 qs.parse 提取参数对象 (ignoreQueryPrefix 去掉 '?')
+      const params = qs.parse(myUrl.search, { ignoreQueryPrefix: true });
+      
+      // 2. 使用 qs.stringify 重新序列化
+      // 这会自动将 / 编码为 %2F，将 : 编码为 %3A 等
+      const encodedSearch = qs.stringify(params, { addQueryPrefix: true });
+      
+      // 3. 重新拼接：协议+域名 + 路径 + 新的编码后的参数
+      return `${myUrl.origin}${myUrl.pathname}${encodedSearch}`;
+    } catch (error) {
+      console.error('URL 解析失败:', error);
+      return urlStr;
     }
+  }  
+
+  async getUserInfo() {
+    let { code, redirect, state } = this.ctx.params;
+    let type = '';
+
+    if (!code) return this.redirect();
+    console.log(redirect, state)
+
+    if (state) {
+        const parsed = qs.parse(state);
+        redirect = parsed.redirect || redirect;
+        state = parsed.state || '';
+        type = parsed.type || '';
+    }
+    console.log(1, redirect, state, type)
 
     if(redirect) {
+      console.log(redirect, code, state)
       return this.ctx.redirect(redirect + (redirect.includes('?') ? '&' : '?') + qs.stringify({ code, state }));
     }
 

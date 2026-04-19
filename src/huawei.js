@@ -1,7 +1,6 @@
 const Base = require('./base');
 const qs = require('querystring');
-const request = require('request-promise-native');
-const { jwtDecode } = require('jwt-decode'); // v4+ import
+const { jwtDecode } = require('jwt-decode');
 
 const OAUTH_URL = 'https://oauth-login.cloud.huawei.com/oauth2/v3/authorize';
 const ACCESS_TOKEN_URL = 'https://oauth-login.cloud.huawei.com/oauth2/v3/token';
@@ -15,23 +14,6 @@ module.exports = class extends Base {
 
   static info() {
     return { origin: new URL(OAUTH_URL).hostname };
-  }
-
-  async redirect() {
-    let { redirect, state } = this.ctx.params;
-    
-    state = Array.isArray(state) ? state[0] : (state === undefined ? '' : String(state));
-
-    const redirect_uri = this.getCompleteUrl('/huawei') + (redirect ? ('?' + qs.stringify({ redirect })) : '');
-
-    const authorizeUrl = OAUTH_URL + '?' + qs.stringify({
-      client_id: HUAWEI_ID,
-      redirect_uri,
-      response_type: 'code',
-      scope: 'openid profile email',
-      state
-    });
-    return this.ctx.redirect(authorizeUrl);
   }
 
   async getAccessToken(code) {
@@ -53,12 +35,15 @@ module.exports = class extends Base {
     };
 
     try {
-      return request.post({
-        url: ACCESS_TOKEN_URL,
-        form,
-        json: true,
-        headers: { 'User-Agent': '@waline' }
+      const res = await fetch(ACCESS_TOKEN_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'User-Agent': '@waline'
+        },
+        body: new URLSearchParams(form)
       });
+      return res.json();
     } catch (err) {
       console.error('[Huawei] Token request failed:', err && err.message);
       if (err && err.response) {
@@ -90,4 +75,21 @@ module.exports = class extends Base {
       avatar: decoded.picture || decoded.picture_url || undefined
     };
   }
+
+  async redirect() {
+    let { redirect, state } = this.ctx.params;
+    
+    state = Array.isArray(state) ? state[0] : (state === undefined ? '' : String(state));
+
+    const redirect_uri = this.getCompleteUrl('/huawei') + (redirect ? ('?' + qs.stringify({ redirect })) : '');
+
+    const authorizeUrl = OAUTH_URL + '?' + qs.stringify({
+      client_id: HUAWEI_ID,
+      redirect_uri,
+      response_type: 'code',
+      scope: 'openid profile email',
+      state
+    });
+    return this.ctx.redirect(authorizeUrl);
+  }  
 };

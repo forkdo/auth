@@ -1,6 +1,5 @@
 const Base = require('./base');
 const qs = require('querystring');
-const request = require('request-promise-native');
 
 const OAUTH_URL = 'https://api.weibo.com/oauth2/authorize';
 const ACCESS_TOKEN_URL = 'https://api.weibo.com/oauth2/access_token';
@@ -18,18 +17,6 @@ module.exports = class extends Base {
       origin: new URL(OAUTH_URL).hostname
     };
   }
-  
-  redirect() {
-    const {redirect, state} = this.ctx.params;
-    const redirectUrl = this.getCompleteUrl('/weibo') + '?' + qs.stringify({redirect, state});
-
-    const url = OAUTH_URL + '?' + qs.stringify({
-      client_id: WEIBO_ID,
-      redirect_uri: redirectUrl,
-      response_type: 'code'
-    });
-    return this.ctx.redirect(url);
-  }
 
   async getAccessToken(code) {
     const redirectUrl = this.getCompleteUrl('/weibo');
@@ -41,20 +28,21 @@ module.exports = class extends Base {
       redirect_uri: redirectUrl
     };
 
-    return request.post({
-      url: ACCESS_TOKEN_URL,
-      form: params,
-      json: true
+    const res = await fetch(ACCESS_TOKEN_URL, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+      body: new URLSearchParams(params)
     });
+    return res.json();    
   }
 
   async getUserInfoByToken({access_token}) {
-    const tokenInfo = await request.post({
-      url: TOKEN_INFO_URL,
-      form: { access_token },
-      json: true,
-    });
-    const userInfo = await request.get(USER_INFO_URL + '?' + qs.stringify({access_token, uid: tokenInfo.uid}), {json: true});
+    const tokenInfo = await fetch(TOKEN_INFO_URL, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+      body: new URLSearchParams({ access_token })
+    }).then(r => r.json());    
+    const userInfo = await fetch(USER_INFO_URL + '?' + qs.stringify({access_token, uid: tokenInfo.uid})).then(r => r.json());
     return {
       id: userInfo.idstr,
       name: userInfo.screen_name || userInfo.name,
@@ -63,4 +51,43 @@ module.exports = class extends Base {
       avatar: userInfo.avatar_large || userInfo.profile_image_url,
     }
   }
+
+  async redirect() {
+    const {redirect, state} = this.ctx.params;
+    const redirectUrl = this.getCompleteUrl('/weibo');
+    const url = OAUTH_URL + '?' + qs.stringify({
+      client_id: WEIBO_ID,
+      redirect_uri: redirectUrl,
+      response_type: 'code',
+      state: qs.stringify({ redirect, state }),
+    });
+    return this.ctx.redirect(url);
+  }
+
+  async getUserInfo() {
+    let { code, redirect, state } = this.ctx.params;
+    let type = '';
+
+    if (!code) return this.redirect();
+
+    if (state) {
+        const parsed = qs.parse(state);
+        redirect = parsed.redirect || redirect;
+        state = parsed.state || '';
+        type = parsed.type || '';
+    }
+
+    if (redirect) {
+      redirect = redirect + (redirect.includes('?') ? '&' : '?') + qs.stringify({ type });
+    }
+
+    if(redirect) {
+      return this.ctx.redirect(redirect + (redirect.includes('?') ? '&' : '?') + qs.stringify({ code, state }));
+    }
+
+    this.ctx.type = 'json';
+    const accessTokenInfo = await this.getAccessToken(code);
+    const userInfo = await this.getUserInfoByToken(accessTokenInfo);
+    return this.ctx.body = userInfo;
+  }  
 }

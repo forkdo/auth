@@ -1,6 +1,5 @@
 const Base = require('./base');
 const qs = require('querystring');
-const request = require('request-promise-native');
 
 const { OIDC_ID, OIDC_SECRET, OIDC_ISSUER, OIDC_SCOPES, OIDC_AUTH_URL, OIDC_TOKEN_URL, OIDC_USERINFO_URL } = process.env;
 
@@ -20,7 +19,8 @@ async function getDiscovery() {
     return discovery;
   }
   const url = issuer + '/.well-known/openid-configuration';
-  discovery = await request.get(url, { json: true });
+  const res = await fetch(url);
+  discovery = await res.json();
   return discovery;
 }
 
@@ -37,47 +37,31 @@ module.exports = class extends Base {
       origin: new URL(OIDC_ISSUER || OIDC_AUTH_URL).hostname
     };
   }
-  
-  async redirect() {
-    const { redirect, state } = this.ctx.params;
-    const { authorization_endpoint } = await getDiscovery();
-    const url = authorization_endpoint + '?' + qs.stringify({
-      client_id: OIDC_ID,
-      redirect_uri: redirect,
-      response_type: 'code',
-      scope: OIDC_SCOPES || 'openid profile email',
-      state: typeof state === 'string' ? state : '',
-    });
-    return this.ctx.redirect(url);
-  }
 
   async getAccessToken(code) {
-    const { redirect } = this.ctx.params;
     const { token_endpoint } = await getDiscovery();
     const params = {
       client_id: OIDC_ID,
       client_secret: OIDC_SECRET,
       grant_type: 'authorization_code',
       code,
-      redirect_uri: redirect,
     };
-    return request.post({
-      url: token_endpoint,
-      form: params,
-      json: true,
+    const res = await fetch(token_endpoint, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+      body: new URLSearchParams(params)
     });
+    return res.json();
   }
 
   async getUserInfoByToken({ access_token }) {
     const { userinfo_endpoint } = await getDiscovery();
-    const user = await request({
-      url: userinfo_endpoint,
+    const user = await fetch(userinfo_endpoint, {
       method: 'GET',
       headers: {
         Authorization: `Bearer ${access_token}`,
       },
-      json: true,
-    });
+    }).then(r => r.json());
     const rawAvatar = user.picture || user.avatar;
     const avatar = typeof rawAvatar === 'string'
       ? rawAvatar.trim().replace(/^`+|`+$/g, '').replace(/^\"+|\"+$/g, '')
@@ -117,4 +101,17 @@ module.exports = class extends Base {
     const userInfo = await this.getUserInfoByToken(accessTokenInfo);
     return this.ctx.body = userInfo;
   }
+
+  async redirect() {
+    const { redirect, state } = this.ctx.params;
+    const { authorization_endpoint } = await getDiscovery();
+    const url = authorization_endpoint + '?' + qs.stringify({
+      client_id: OIDC_ID,
+      redirect_uri: this.getCompleteUrl('/oidc'),
+      response_type: 'code',
+      scope: OIDC_SCOPES || 'openid profile email',
+      state: qs.stringify({ redirect, state }),
+    });
+    return this.ctx.redirect(url);
+  }  
 };

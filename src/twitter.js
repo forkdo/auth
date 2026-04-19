@@ -1,7 +1,6 @@
 const Base = require('./base');
 const crypto = require('crypto');
 const qs = require('querystring');
-const request = require('request-promise-native');
 
 const OAUTH_URL = 'https://x.com/i/oauth2/authorize';
 const TOKEN_URL = 'https://api.x.com/2/oauth2/token';
@@ -97,35 +96,33 @@ module.exports = class extends Base {
     const { verifier, callbackUrl } = stateData;
     const credentials = Buffer.from(`${TWITTER_ID}:${TWITTER_SECRET}`).toString('base64');
 
-    return await request({
-      url: TOKEN_URL,
+    const res = await fetch(TOKEN_URL, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded',
         'Authorization': `Basic ${credentials}`
       },
-      form: {
+      body: new URLSearchParams({
         grant_type: 'authorization_code',
         code,
         redirect_uri: callbackUrl,
         code_verifier: verifier
-      },
-      json: true
+      })
     });
+    return res.json();
   }
 
   async getUserInfoByToken(access_token) {
     const url = USER_INFO_URL +
       '?user.fields=name,username,profile_image_url,url,confirmed_email';
 
-    return await request({
-      url,
+    const res = await fetch(url, {
       method: 'GET',
       headers: {
         Authorization: `Bearer ${access_token}`
-      },
-      json: true
+      }
     });
+    return res.json();
   }
 
   async getUserInfo() {

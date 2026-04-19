@@ -14,10 +14,6 @@
             "origin": "x.com"
         },
         {
-            "name": "facebook",
-            "origin": "www.facebook.com"
-        },
-        {
             "name": "qq",
             "origin": "graph.qq.com"
         }
